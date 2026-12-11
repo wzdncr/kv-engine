@@ -3,6 +3,7 @@
 
 #include "kv_engine.h"
 
+
 // 极简测试框架：一个计数器 + 一个判断函数，够用就行。
 static int g_pass = 0;
 static int g_fail = 0;
@@ -18,6 +19,8 @@ void Check(bool condition, const std::string& case_name) {
 }
 
 int main() {
+    Check(Crc32("123456789",9) == 0xCBF43926u, "CRC32 标准向量");
+
     std::cout << "===== KVEngine 阶段一测试 =====\n\n";
 
     // 用例 1：正常读写
