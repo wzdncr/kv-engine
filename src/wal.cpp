@@ -16,12 +16,18 @@ bool WAL::AppendPut(const string& key,const string& value){
     uint32_t lkey=key.size();
     uint32_t lvalue=value.size();
 
-    ofs_.write(&type,sizeof(type));
-    ofs_.write((const char*)&lkey,sizeof(lkey));
-    ofs_.write(key.data(),key.size());
-    ofs_.write((const char*)&lvalue,sizeof(lvalue));
-    ofs_.write(value.data(),value.size());
+    string buf;
+    buf.push_back(type);
+    buf.append((const char*)&lkey,sizeof(lkey));
+    buf+=key;
+    buf.append((const char*)&lvalue,sizeof(lvalue));
+    buf+=value;
 
+    uint32_t crc=Crc32(buf.data(),buf.size());
+
+    ofs_.write(buf.data(),buf.size());
+    ofs_.write((const char*)&crc,sizeof(crc));
+    
     
     if(!ofs_){
         return false;
@@ -35,14 +41,21 @@ bool WAL::AppendDelete(const string& key){
     }
 
     char type='2';
-    uint32_t lkey=key.size();
-    
-    uint32_t lvalue=0;
 
-    ofs_.write(&type,sizeof(type));
-    ofs_.write((const char*)&lkey,sizeof(lkey));
-    ofs_.write(key.data(),key.size());
-    ofs_.write((const char*)&lvalue,sizeof(lvalue));
+    uint32_t lkey=key.size();
+    uint32_t lvalue=0;
+    string buf;
+    buf.push_back(type);
+    buf.append((const char*)&lkey,sizeof(lkey));
+    buf+=key;
+    buf.append((const char*)&lvalue,sizeof(lvalue));
+
+    uint32_t crc=Crc32(buf.data(),buf.size());
+
+    ofs_.write(buf.data(),buf.size());
+    ofs_.write((const char*)&crc,sizeof(crc));
+    
+    
     
     
     if(!ofs_){
@@ -90,7 +103,18 @@ vector<LogRecord> WAL::Recover(){
         ifs.read(value.data(),value.size());
         if(ifs.gcount()!=lvalue)break;
 
-        
+        uint32_t crc_read = 0;
+        ifs.read((char*)&crc_read, 4);
+        if (ifs.gcount() != 4) break;
+
+        string buf;
+        buf.push_back(type);
+        buf.append((const char*)&lkey,sizeof(lkey));
+        buf.append(key);
+        buf.append((const char*)&lvalue,sizeof(lvalue));
+        buf.append(value);
+
+        if (Crc32(buf.data(), buf.size()) != crc_read) break;
         
         lr.type=type;
         lr.key=key;

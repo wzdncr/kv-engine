@@ -4,6 +4,9 @@
 #include<vector>
 #include <cstdint>
 
+
+#include"crc32.h"
+
 struct LogRecord{
     char type;
     std::string key;
