@@ -4,16 +4,35 @@
 #include <cstddef>     
 #include <string>
 
-// CRC32 (标准 IEEE 802.3 多项式 0xEDB88320)
-inline uint32_t Crc32(const char* data, size_t len) {
-    uint32_t crc = 0xFFFFFFFF;
-    for (size_t i = 0; i < len; ++i) {
-        crc ^= static_cast<uint8_t>(data[i]);
-        for (int j = 0; j < 8; ++j)
-            crc = (crc & 1) ? ((crc >> 1) ^ 0xEDB88320) : (crc >> 1);
-    }
-    return crc ^ 0xFFFFFFFF;   
+
+#include <array>
+
+inline const std::array<uint32_t,256>& CrcTable(){
+    static const std::array<uint32_t,256> t = []{
+        std::array<uint32_t,256> a{};
+        for(uint32_t i=0;i<256;++i){
+            uint32_t c=i;
+            for(int j=0;j<8;++j) c=(c&1)?((c>>1)^0xEDB88320):(c>>1);
+            a[i]=c;
+        }
+        return a;
+    }();
+    return t;
 }
+
+inline uint32_t Crc32Update(uint32_t crc,const char* data,size_t len){
+    const auto& t=CrcTable();
+    for(size_t i=0;i<len;++i)
+        crc=(crc>>8)^t[(crc^(uint8_t)data[i])&0xFF];
+    return crc;
+}
+
+
+
+inline uint32_t Crc32(const char* data, size_t len) {
+    return Crc32Update(0xFFFFFFFF, data, len) ^ 0xFFFFFFFF;
+}
+
 
 
 inline uint32_t Crc32(const std::string& s) {

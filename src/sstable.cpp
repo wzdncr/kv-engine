@@ -31,15 +31,23 @@ bool SSTable::Write(const string& path,const map<string,string>& data){
         uint64_t offest=ofs.tellp();
         if(i%16==0)index.push_back({it.first,offest});
         
-        string buf;
+        uint32_t crc = 0xFFFFFFFF;
         
-        buf.append((const char*)&lkey,sizeof(lkey));
-        buf+=it.first;
-        buf.append((const char*)&lvalue,sizeof(lvalue));
-        buf+=it.second;
-        uint32_t crc=Crc32(buf.data(),buf.size());
+        ofs.write((const char*)&lkey,sizeof(lkey));
+        crc=Crc32Update(crc,(const char *)&lkey,sizeof(lkey));
 
-        ofs.write(buf.data(),buf.size());
+       
+        ofs.write(it.first.data(),it.first.size());
+        crc=Crc32Update(crc,it.first.data(),it.first.size());
+
+        ofs.write((const char*)&lvalue,sizeof(lvalue));
+        crc=Crc32Update(crc,(const char*)&lvalue,sizeof(lvalue));
+
+        
+        ofs.write(it.second.data(),it.second.size());
+        crc=Crc32Update(crc,it.second.data(),it.second.size());
+
+        crc^= 0xFFFFFFFF;
         ofs.write((const char*)&crc,sizeof(crc));
 
         i++;
@@ -95,41 +103,46 @@ vector<pair<string,string>> SSTable::ReadAll(const string& path) const{
 
     while((uint64_t)ifs.tellg()<index_offset){
 
-        string buf;
+        
         uint32_t lkey=0;
+        uint32_t lvalue=0;
+        uint32_t crc = 0xFFFFFFFF;
+        
         ifs.read((char*)&lkey,sizeof(lkey));
         if(ifs.gcount()!=sizeof(lkey)){
             break;
         }
-        buf.append((const char*)&lkey,sizeof(lkey));
+        crc=Crc32Update(crc,(const char *)&lkey,sizeof(lkey));
 
         string key(lkey,'\0');
         ifs.read(key.data(),key.size());
         if(ifs.gcount()!=key.size()){
             break;
         }
-        buf+=key;
+        crc=Crc32Update(crc,key.data(),key.size());
 
-        uint32_t lvalue=0;
         ifs.read((char*)&lvalue,sizeof(lvalue));
         if(ifs.gcount()!=sizeof(lvalue)){
             break;
         }
-        buf.append((const char*)&lvalue,sizeof(lvalue));
+        crc=Crc32Update(crc,(const char*)&lvalue,sizeof(lvalue));
 
         string value(lvalue,'\0');
         ifs.read(value.data(),value.size());
         if(ifs.gcount()!=value.size()){
             break;
         }
-        buf+=value;
+        crc=Crc32Update(crc,value.data(),value.size());
+
+        crc^= 0xFFFFFFFF;
         
-        uint32_t crc=0;
-        ifs.read((char*)&crc,sizeof(crc));
-        if(ifs.gcount()!=sizeof(crc)){
+        uint32_t tcrc=0;
+        ifs.read((char*)&tcrc,sizeof(tcrc));
+        if(ifs.gcount()!=sizeof(tcrc)){
             break;
         }
-        if(Crc32(buf.data(),buf.size())!=crc){
+
+        if(tcrc!=crc){
             break;
         }
 
@@ -213,43 +226,48 @@ optional<string> SSTable::Find(const string& path,const string& rkey) const{
     ifs.seekg(start);
     while(ifs.tellg()<index_offset){
 
-        string buf;
         uint32_t lkey=0;
+        uint32_t lvalue=0;
+        uint32_t crc = 0xFFFFFFFF;
+        
         ifs.read((char*)&lkey,sizeof(lkey));
         if(ifs.gcount()!=sizeof(lkey)){
             break;
         }
-        buf.append((const char*)&lkey,sizeof(lkey));
+        crc=Crc32Update(crc,(const char *)&lkey,sizeof(lkey));
 
         string key(lkey,'\0');
         ifs.read(key.data(),key.size());
         if(ifs.gcount()!=key.size()){
             break;
         }
-        buf+=key;
+        crc=Crc32Update(crc,key.data(),key.size());
 
-        uint32_t lvalue=0;
         ifs.read((char*)&lvalue,sizeof(lvalue));
         if(ifs.gcount()!=sizeof(lvalue)){
             break;
         }
-        buf.append((const char*)&lvalue,sizeof(lvalue));
+        crc=Crc32Update(crc,(const char*)&lvalue,sizeof(lvalue));
 
         string value(lvalue,'\0');
         ifs.read(value.data(),value.size());
         if(ifs.gcount()!=value.size()){
             break;
         }
-        buf+=value;
+        crc=Crc32Update(crc,value.data(),value.size());
 
-        uint32_t crc=0;
-        ifs.read((char*)&crc,sizeof(crc));
-        if(ifs.gcount()!=sizeof(crc)){
+        crc^= 0xFFFFFFFF;
+        
+        uint32_t tcrc=0;
+        ifs.read((char*)&tcrc,sizeof(tcrc));
+        if(ifs.gcount()!=sizeof(tcrc)){
             break;
         }
-        if(Crc32(buf.data(),buf.size())!=crc){
+        
+        if(tcrc!=crc){
             return nullopt;
         }
+        
 
         if(rkey==key){
             return value;

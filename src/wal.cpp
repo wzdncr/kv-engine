@@ -16,18 +16,28 @@ bool WAL::AppendPut(const string& key,const string& value){
     uint32_t lkey=key.size();
     uint32_t lvalue=value.size();
 
-    string buf;
-    buf.push_back(type);
-    buf.append((const char*)&lkey,sizeof(lkey));
-    buf+=key;
-    buf.append((const char*)&lvalue,sizeof(lvalue));
-    buf+=value;
+    uint32_t crc = 0xFFFFFFFF;
 
-    uint32_t crc=Crc32(buf.data(),buf.size());
+    ofs_.write((const char*)&type,sizeof(type));;
+    crc=Crc32Update(crc,(const char*)&type,sizeof(type));    
 
-    ofs_.write(buf.data(),buf.size());
-    ofs_.write((const char*)&crc,sizeof(crc));
+    ofs_.write((const char*)&lkey,sizeof(lkey));
+    crc=Crc32Update(crc,(const char *)&lkey,sizeof(lkey));
+
     
+    ofs_.write(key.data(),key.size());
+    crc=Crc32Update(crc,key.data(),key.size());
+
+    ofs_.write((const char*)&lvalue,sizeof(lvalue));
+    crc=Crc32Update(crc,(const char*)&lvalue,sizeof(lvalue));
+
+    
+    ofs_.write(value.data(),value.size());
+    crc=Crc32Update(crc,value.data(),value.size());
+
+    crc^= 0xFFFFFFFF;
+    ofs_.write((const char*)&crc,sizeof(crc));
+
     
     if(!ofs_){
         return false;
@@ -44,18 +54,23 @@ bool WAL::AppendDelete(const string& key){
 
     uint32_t lkey=key.size();
     uint32_t lvalue=0;
-    string buf;
-    buf.push_back(type);
-    buf.append((const char*)&lkey,sizeof(lkey));
-    buf+=key;
-    buf.append((const char*)&lvalue,sizeof(lvalue));
+    uint32_t crc = 0xFFFFFFFF;
 
-    uint32_t crc=Crc32(buf.data(),buf.size());
+    ofs_.write((const char*)&type,sizeof(type));;
+    crc=Crc32Update(crc,(const char*)&type,sizeof(type));    
 
-    ofs_.write(buf.data(),buf.size());
+    ofs_.write((const char*)&lkey,sizeof(lkey));
+    crc=Crc32Update(crc,(const char *)&lkey,sizeof(lkey));
+
+    
+    ofs_.write(key.data(),key.size());
+    crc=Crc32Update(crc,key.data(),key.size());
+
+    ofs_.write((const char*)&lvalue,sizeof(lvalue));
+    crc=Crc32Update(crc,(const char*)&lvalue,sizeof(lvalue));
+
+    crc^= 0xFFFFFFFF;
     ofs_.write((const char*)&crc,sizeof(crc));
-    
-    
     
     
     if(!ofs_){
@@ -79,42 +94,48 @@ vector<LogRecord> WAL::Recover(){
         char type;
         uint32_t lkey=0;
         uint32_t lvalue=0;
-        
-        
+        uint32_t crc = 0xFFFFFFFF;
 
-        ifs.read(&type,sizeof(type));
-        if(ifs.gcount()!=1)break;
-        if(type!='1'&&type!='2')break;
-
+        ifs.read((char*)&type,sizeof(type));;
+        crc=Crc32Update(crc,(const char*)&type,sizeof(type));    
+        
         ifs.read((char*)&lkey,sizeof(lkey));
-        if(ifs.gcount()!=4)break;
+        if(ifs.gcount()!=sizeof(lkey)){
+            break;
+        }
+        crc=Crc32Update(crc,(const char *)&lkey,sizeof(lkey));
 
         string key(lkey,'\0');
-
         ifs.read(key.data(),key.size());
-        if(ifs.gcount()!=lkey)break;
-        
-        
+        if(ifs.gcount()!=key.size()){
+            break;
+        }
+        crc=Crc32Update(crc,key.data(),key.size());
+
         ifs.read((char*)&lvalue,sizeof(lvalue));
-        if(ifs.gcount()!=4)break;
+        if(ifs.gcount()!=sizeof(lvalue)){
+            break;
+        }
+        crc=Crc32Update(crc,(const char*)&lvalue,sizeof(lvalue));
 
         string value(lvalue,'\0');
-
         ifs.read(value.data(),value.size());
-        if(ifs.gcount()!=lvalue)break;
+        if(ifs.gcount()!=value.size()){
+            break;
+        }
+        crc=Crc32Update(crc,value.data(),value.size());
 
-        uint32_t crc_read = 0;
-        ifs.read((char*)&crc_read, 4);
-        if (ifs.gcount() != 4) break;
+        crc^= 0xFFFFFFFF;
+        
+        uint32_t tcrc=0;
+        ifs.read((char*)&tcrc,sizeof(tcrc));
+        if(ifs.gcount()!=sizeof(tcrc)){
+            break;
+        }
 
-        string buf;
-        buf.push_back(type);
-        buf.append((const char*)&lkey,sizeof(lkey));
-        buf.append(key);
-        buf.append((const char*)&lvalue,sizeof(lvalue));
-        buf.append(value);
-
-        if (Crc32(buf.data(), buf.size()) != crc_read) break;
+        if(tcrc!=crc){
+            break;
+        }
         
         lr.type=type;
         lr.key=key;
