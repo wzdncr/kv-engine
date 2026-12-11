@@ -35,6 +35,8 @@ private:
 
     bool FlushImmutable();
 
+    bool WriteSstfile(std::uint64_t id,const std::map<std::string,std::string>& data);
+
     void LoadSSTables();
 
     std::string Sspath(std::uint64_t id)const;

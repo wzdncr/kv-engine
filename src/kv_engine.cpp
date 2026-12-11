@@ -122,10 +122,8 @@ bool KVEngine::MaybeFlush(){
     return FlushImmutable();
 }
 
-bool KVEngine::FlushImmutable(){
-    if(immutable_.empty())return true;
+bool KVEngine::WriteSstfile(uint64_t id,const map<string,string>& data){
 
-    uint64_t id=next_sst_id_;
     string sst_final=Sspath(id);//文件名
     string sst_tmp=sst_final+".tmp";
 
@@ -157,9 +155,7 @@ bool KVEngine::FlushImmutable(){
         }
     }
 
-    next_sst_id_=id+1;
-
-    if(!sst.Write(sst_tmp,immutable_)){
+    if(!sst.Write(sst_tmp,data)){
         std::remove(sst_tmp.c_str());
         return false;
     }
@@ -168,6 +164,17 @@ bool KVEngine::FlushImmutable(){
         std::remove(sst_tmp.c_str());
         return false;
     }
+
+    return true;
+}
+
+bool KVEngine::FlushImmutable(){
+    if(immutable_.empty())return true;
+
+    uint64_t id=next_sst_id_;
+    next_sst_id_=id+1;
+
+    if(!WriteSstfile(id,immutable_))return false;
 
     immutable_.clear();
     return true;
