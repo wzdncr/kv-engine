@@ -8,36 +8,30 @@ WAL::WAL(string path){
 }
 
 bool WAL::AppendPut(const string& key,const string& value){
-    std::ofstream ofs;
-    ofs.open(path_,ios::binary | ios::app); 
-
-    if(!ofs){
-        return false;
+    if(!ofs_.is_open()){
+        ofs_.open(path_,ios::binary|ios::app);
     }
 
     char type='1';
     uint32_t lkey=key.size();
     uint32_t lvalue=value.size();
 
-    ofs.write(&type,sizeof(type));
-    ofs.write((const char*)&lkey,sizeof(lkey));
-    ofs.write(key.data(),key.size());
-    ofs.write((const char*)&lvalue,sizeof(lvalue));
-    ofs.write(value.data(),value.size());
+    ofs_.write(&type,sizeof(type));
+    ofs_.write((const char*)&lkey,sizeof(lkey));
+    ofs_.write(key.data(),key.size());
+    ofs_.write((const char*)&lvalue,sizeof(lvalue));
+    ofs_.write(value.data(),value.size());
 
-    ofs.flush();
-    if(!ofs){
+    
+    if(!ofs_){
         return false;
     }
     return true;
 }
 
 bool WAL::AppendDelete(const string& key){
-    std::ofstream ofs;
-    ofs.open(path_,ios::binary|ios::app);
-
-    if(!ofs){
-        return false;
+    if(!ofs_.is_open()){
+        ofs_.open(path_,ios::binary|ios::app);
     }
 
     char type='2';
@@ -45,13 +39,13 @@ bool WAL::AppendDelete(const string& key){
     
     uint32_t lvalue=0;
 
-    ofs.write(&type,sizeof(type));
-    ofs.write((const char*)&lkey,sizeof(lkey));
-    ofs.write(key.data(),key.size());
-    ofs.write((const char*)&lvalue,sizeof(lvalue));
+    ofs_.write(&type,sizeof(type));
+    ofs_.write((const char*)&lkey,sizeof(lkey));
+    ofs_.write(key.data(),key.size());
+    ofs_.write((const char*)&lvalue,sizeof(lvalue));
     
-    ofs.flush();
-    if(!ofs){
+    
+    if(!ofs_){
         return false;
     }
     return true;

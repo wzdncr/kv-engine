@@ -22,3 +22,6 @@ add_executable(sstable_test test/test_sstable.cpp)
 target_link_libraries(sstable_test PRIVATE kv_engine_lib)
 add_executable(flush_test test/test_flush.cpp)
 target_link_libraries(flush_test PRIVATE kv_engine_lib)
+
+add_executable(bench bench/bench.cpp)
+target_link_libraries(bench PRIVATE kv_engine_lib)

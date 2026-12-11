@@ -38,6 +38,9 @@ KVEngine::KVEngine(const string& path,const size_t& memtable_limit):wal_(path),p
 }
 
 bool KVEngine::Put(const string& key,const string& value){
+
+    std::lock_guard<std::mutex> lk(mtx_);
+
     if(flush_failed)return false;
     if(!wal_.AppendPut(key,value)){
         return false;
@@ -51,6 +54,9 @@ bool KVEngine::Put(const string& key,const string& value){
 }
 
 optional<string> KVEngine::Get(const string& key) const{
+
+    std::lock_guard<std::mutex> lk(mtx_);
+
     optional<string> v=FindIn(active_,key);
 
     if(!v)v=FindIn(immutable_,key);
@@ -66,6 +72,9 @@ optional<string> KVEngine::Get(const string& key) const{
 }
 
 bool KVEngine::Delete(const string& key){
+
+    std::lock_guard<std::mutex> lk(mtx_);
+
     if(flush_failed)return false;
     if(!wal_.AppendDelete(key)){
         return false;
@@ -79,6 +88,9 @@ bool KVEngine::Delete(const string& key){
 }
 
 size_t KVEngine::Size() const{
+
+    std::lock_guard<std::mutex> lk(mtx_);
+
     size_t cnt=0;
     for(auto& [u,v]:active_){
         if(v=="")continue;

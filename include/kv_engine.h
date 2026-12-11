@@ -1,6 +1,6 @@
 #pragma once
 
-
+#include <mutex>
 #include <map>
 #include <vector>
 #include <string>
@@ -50,4 +50,6 @@ private:
     std::size_t mem_bytes_=0;
     std::size_t memtable_limit_;
     std::uint64_t next_sst_id_=1;
+
+    mutable std::mutex mtx_;
 };

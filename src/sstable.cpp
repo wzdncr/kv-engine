@@ -167,8 +167,18 @@ optional<string> SSTable::Find(const string& path,const string& rkey) const{
     if(index.size()!=index_count){
         return nullopt;
     }
-    uint64_t start=0;
     
+    
+    uint64_t l=0,r=index_count;
+    while(l<r){
+        uint64_t mid=(l+r)/2;
+        if(index[mid].first<=rkey){
+            l=mid+1;
+        }
+        else r=mid;
+    }
+
+    uint64_t start=(l==0)?0:index[l-1].second;
 
     for(auto& [key,offset]:index){
         if(key<=rkey){

@@ -10,7 +10,6 @@ struct LogRecord{
     std::string value;
 };
 class WAL{
-    std::string path_;
     
     
 public:
@@ -22,5 +21,7 @@ public:
 
     std::vector<LogRecord> Recover();
 
-
+private:
+    std::string path_;
+    std::ofstream ofs_;
 };
