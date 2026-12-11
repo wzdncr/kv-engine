@@ -5,6 +5,7 @@
 #include<map>
 #include<string>
 
+#include"crc32.h"
 
 
 class SSTable{
