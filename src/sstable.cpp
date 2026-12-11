@@ -19,15 +19,23 @@ bool SSTable::Write(const string& path,const map<string,string>& data){
         return false;
     }
 
+    
+    int i=0;
+    vector<std::pair<string,uint64_t>> index;
+    
+
     for(auto& it:data){
         uint32_t lkey=it.first.size();
         uint32_t lvalue=it.second.size();
 
+        uint64_t offest=ofs.tellp();
+        if(i%16==0)index.push_back({it.first,offest});
+        
         ofs.write((const char*)&lkey,sizeof(lkey));
         ofs.write(it.first.data(),it.first.size());
         ofs.write((const char*)&lvalue,sizeof(lvalue));
         ofs.write(it.second.data(),it.second.size());
-
+        i++;
     }
 
     ofs.flush();
@@ -35,6 +43,30 @@ bool SSTable::Write(const string& path,const map<string,string>& data){
         return false;
     }
     
+    uint64_t offset=ofs.tellp();
+   
+
+    for(auto& it:index){
+        uint32_t lkey=it.first.size();
+        
+        ofs.write((const char*)&lkey,sizeof(lkey));
+        ofs.write(it.first.data(),it.first.size());
+        ofs.write((const char*)&it.second,sizeof(it.second));
+    }
+    ofs.flush();
+    if(!ofs){
+        return false;
+    }
+
+    ofs.write((const char*)&offset,sizeof(offset));
+    uint32_t cnt=index.size();
+    ofs.write((const char*)&cnt,sizeof(cnt));
+
+    ofs.flush();
+    if(!ofs){
+        return false;
+    }
+
     return true;
 }
 
@@ -48,7 +80,13 @@ vector<pair<string,string>> SSTable::ReadAll(const string& path) const{
 
     vector<pair<string,string>> sstable;
     
-    while(1){
+    uint64_t index_offset=0;
+    uint32_t index_count=0;
+    if(!ReadFooter(ifs,index_offset,index_count)){
+        return {};
+    }
+
+    while((uint64_t)ifs.tellg()<index_offset){
         uint32_t lkey=0;
         ifs.read((char*)&lkey,sizeof(lkey));
         if(ifs.gcount()!=sizeof(lkey)){
@@ -79,6 +117,7 @@ vector<pair<string,string>> SSTable::ReadAll(const string& path) const{
     return sstable;
 }
 
+
     
 
 optional<string> SSTable::Find(const string& path,const string& rkey) const{
@@ -90,7 +129,56 @@ optional<string> SSTable::Find(const string& path,const string& rkey) const{
         return nullopt;
     }
 
-    while(1){
+    uint64_t index_offset=0;
+    uint32_t index_count=0;
+    if(!ReadFooter(ifs,index_offset,index_count)){
+        return nullopt;
+    }
+
+    ifs.seekg(-12,ios::end);
+    std::streampos ed=ifs.tellg();
+
+    vector<pair<string,uint64_t>> index;
+    ifs.seekg(index_offset);
+
+    while(ifs.tellg()<ed){
+        
+        uint32_t lkey=0;
+        ifs.read((char*)&lkey,sizeof(lkey));
+        if(ifs.gcount()!=sizeof(lkey)){
+            break;
+        }
+
+        string key(lkey,'\0');
+        ifs.read(key.data(),key.size());
+        if(ifs.gcount()!=key.size()){
+            break;
+        }
+
+        uint64_t offset=0;
+        ifs.read((char*)&offset,sizeof(offset));
+        if(ifs.gcount()!=sizeof(offset)){
+            break;
+        }
+
+        index.push_back({key,offset});
+    }
+
+    if(index.size()!=index_count){
+        return nullopt;
+    }
+    uint64_t start=0;
+    
+
+    for(auto& [key,offset]:index){
+        if(key<=rkey){
+            start=offset;
+        }
+        else break;
+    }
+    
+    ifs.seekg(start);
+    while(ifs.tellg()<index_offset){
         uint32_t lkey=0;
         ifs.read((char*)&lkey,sizeof(lkey));
         if(ifs.gcount()!=sizeof(lkey)){
@@ -126,4 +214,28 @@ optional<string> SSTable::Find(const string& path,const string& rkey) const{
         }
     }
     return nullopt;
+}
+
+bool SSTable::ReadFooter(std::ifstream& ifs,uint64_t& index_offset,uint32_t& index_count)const{
+    
+    ifs.seekg(0,ios::end);
+    std::streampos size=ifs.tellg();
+    if(size<12){
+        return false;
+    }
+
+    ifs.seekg(-12,ios::end);
+    ifs.read((char*)&index_offset,sizeof(index_offset));
+    if(ifs.gcount()!=sizeof(index_offset)){
+        return false;
+    }
+
+    ifs.read((char*)&index_count,sizeof(index_count));
+    if(ifs.gcount()!=sizeof(index_count)){
+        return false;
+    }
+
+    ifs.seekg(0);
+
+    return true;
 }

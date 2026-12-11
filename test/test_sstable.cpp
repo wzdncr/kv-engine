@@ -182,6 +182,57 @@ int main() {
         Check(v.has_value() && *v == "999", "Find 找最后一条");
     }
 
+    // 用例：稀疏索引边界（17 条，跨过第一个索引块）
+    {
+        const std::string path = "sst_index.dat";
+        std::remove(path.c_str());
+
+        SSTable sst;
+        std::map<std::string, std::string> m;
+        for (int i = 0; i < 17; ++i) {
+            char k[16];
+            std::snprintf(k, sizeof(k), "k%03d", i);
+            m[k] = std::to_string(i);
+        }
+        Check(sst.Write(path, m), "17 条写入成功（跨过第一个索引块）");
+
+        auto recs = sst.ReadAll(path);
+        Check(recs.size() == 17, "17 条全部读回（索引区没被当成记录）");
+
+        bool order_ok = (recs.size() == 17);
+        for (std::size_t i = 0; i < recs.size() && order_ok; ++i) {
+            char k[16];
+            std::snprintf(k, sizeof(k), "k%03d", static_cast<int>(i));
+            if (recs[i].first != k) order_ok = false;
+        }
+        Check(order_ok, "17 条顺序正确");
+
+        auto v0 = sst.Find(path, "k000");
+        Check(v0.has_value() && *v0 == "0", "Find 第一条（起点刚好是索引项）");
+
+        auto v8 = sst.Find(path, "k008");
+        Check(v8.has_value() && *v8 == "8", "Find 中间那条（靠块内扫描）");
+
+        auto v16 = sst.Find(path, "k016");
+        Check(v16.has_value() && *v16 == "16", "Find 最后一条");
+
+        Check(!sst.Find(path, "k0085").has_value(), "Find 不存在的 key 返回空");
+        Check(!sst.Find(path, "a").has_value(), "Find 比最小 key 还小");
+        Check(!sst.Find(path, "zzz").has_value(), "Find 比最大 key 还大");
+    }
+
+    // 用例：空表
+    {
+        const std::string path = "sst_empty.dat";
+        std::remove(path.c_str());
+
+        SSTable sst;
+        std::map<std::string, std::string> m;
+        Check(sst.Write(path, m), "空表写入成功");
+        Check(sst.ReadAll(path).empty(), "空表读回 0 条");
+        Check(!sst.Find(path, "k").has_value(), "空表 Find 返回空");
+    }
+
     std::cout << "\n==============================\n";
     std::cout << "通过 " << g_pass << " 项，失败 " << g_fail << " 项\n";
     if (g_fail == 0) {

@@ -14,7 +14,7 @@ class KVEngine {
 public:
     static constexpr char ktypevalue='1';
     static constexpr char ktypetomb='2';
-    bool flush_failed=false;
+    
 
     KVEngine(const std::string& path,const std::size_t& memtable_limit=4*1024*1024);
     bool Put(const std::string& key,const std::string& value);
@@ -27,6 +27,7 @@ public:
 
     std::string Stempath()const;
 private:
+    bool flush_failed=false;
 
     static std::optional<std::string> FindIn(const std::map<std::string,std::string>& table,const std::string& key);
 

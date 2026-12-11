@@ -56,6 +56,7 @@ optional<string> KVEngine::Get(const string& key) const{
     if(!v)v=FindIn(immutable_,key);
     if(!v)v=FindInSSTables(key);
     if(v){
+        if((*v)=="")return nullopt;
         if((*v)[0]==ktypetomb)return nullopt;
         else return v->substr(1);
     }
@@ -65,18 +66,22 @@ optional<string> KVEngine::Get(const string& key) const{
 }
 
 bool KVEngine::Delete(const string& key){
+    if(flush_failed)return false;
     if(!wal_.AppendDelete(key)){
         return false;
     }
     active_[key]=string(1,ktypetomb);
     mem_bytes_ += key.size() + 9;
-    MaybeFlush();
+    if(!MaybeFlush()){
+        flush_failed=true;
+    }
     return true;
 }
 
 size_t KVEngine::Size() const{
     size_t cnt=0;
     for(auto& [u,v]:active_){
+        if(v=="")continue;
         if(v[0]=='1')cnt++;
     }
     return cnt;
@@ -91,7 +96,9 @@ optional<string> KVEngine::FindIn(const map<string,string>& mp,const string& key
 }
 
 bool KVEngine::MaybeFlush(){
-    if(!immutable_.empty())return true;
+    if(!immutable_.empty()){
+        if(!FlushImmutable())return false;
+    }
 
     if(mem_bytes_<memtable_limit_){
         return true;
@@ -107,7 +114,7 @@ bool KVEngine::FlushImmutable(){
     if(immutable_.empty())return true;
 
     uint64_t id=next_sst_id_;
-    string sst_final=Sspath(id);
+    string sst_final=Sspath(id);//文件名
     string sst_tmp=sst_final+".tmp";
 
     {
