@@ -1,0 +1,17 @@
+#pragma once
+
+#include<vector>
+#include<optional>
+#include<map>
+#include<string>
+
+
+class SSTable{
+
+public:
+    bool Write(const std::string& path,const std::map<std::string ,std::string>& data);
+
+    std::vector<std::pair<std::string,std::string>> ReadAll(const std::string& path) const;
+
+    std::optional<std::string> Find(const std::string& path,const std::string& rkey) const;
+};

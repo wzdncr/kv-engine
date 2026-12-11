@@ -1,0 +1,20 @@
+# 编译产物，不要提交
+build/
+*.exe
+*.o
+*.obj
+*.a
+*.lib
+
+# 编辑器
+.vscode/*
+!.vscode/c_cpp_properties.json
+!.vscode/settings.json
+.idea/
+
+# 运行时产生的数据文件（阶段二会用到）
+*.log
+*.sst
+*.dat
+*.sstid
+*.tmp
